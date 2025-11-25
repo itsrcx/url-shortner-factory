@@ -1,0 +1,250 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Serverless URL shortner service
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: url-shortner-factory
+    Description: Project name for the project
+
+  EnableCloudFront:
+    Type: String
+    Default: 'false'
+    AllowedValues:
+      - 'true'
+      - 'false'
+    Description: Enable CloudFront for custom domain
+
+  ApiStageName:
+    Type: String
+    Default: shortner
+    Description: API Stage Name for accessing
+
+Globals:
+  Function:
+    Timeout: 10
+    MemorySize: 512
+    Runtime: python3.13
+    Architectures:
+      - x86_64
+
+Conditions:
+  UseCloudFront: !Equals
+    - !Ref EnableCloudFront
+    - 'true'
+
+Resources:
+  UrlFactoryTable:
+    Type: AWS::Serverless::SimpleTable
+    Properties:
+      PrimaryKey:
+        Name: short_code
+        Type: String
+      ProvisionedThroughput:
+        ReadCapacityUnits: 5
+        WriteCapacityUnits: 5
+      TableName: !Sub ${ProjectName}-Singleton
+      Tags:
+        ProjectName: !Ref ProjectName
+        Service: DynamoDB
+
+  URLShortnerCDN:
+    Type: AWS::CloudFront::Distribution
+    Condition: UseCloudFront
+    Properties:
+      Tags:
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: Service
+          Value: CloudFront
+      DistributionConfig:
+        Enabled: true
+        DefaultCacheBehavior:
+          TargetOriginId: static-origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          Compress: true
+          DefaultTTL: 86400
+          MaxTTL: 31536000
+          MinTTL: 0
+          ForwardedValues:
+            QueryString: false
+            Cookies:
+              Forward: none
+        CacheBehaviors:
+          - PathPattern: /create
+            TargetOriginId: api-origin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+              - PUT
+              - POST
+              - PATCH
+              - DELETE
+            CachedMethods:
+              - GET
+              - HEAD
+            DefaultTTL: 0
+            MaxTTL: 0
+            MinTTL: 0
+            ForwardedValues:
+              QueryString: true
+              Headers:
+                - '*'
+              Cookies:
+                Forward: all
+          - PathPattern: /*
+            TargetOriginId: api-origin
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods:
+              - GET
+              - HEAD
+              - OPTIONS
+            CachedMethods:
+              - GET
+              - HEAD
+            DefaultTTL: 300
+            MaxTTL: 3600
+            MinTTL: 0
+            ForwardedValues:
+              QueryString: false
+              Cookies:
+                Forward: none
+        Origins:
+          - Id: static-origin
+            DomainName: !GetAtt StaticWebsiteBucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: !Sub origin-access-identity/cloudfront/${CloudFrontOriginAccessIdentity}
+          - Id: api-origin
+            DomainName: !Sub ${HttpApiGateway}.execute-api.${AWS::Region}.amazonaws.com
+            OriginPath: !Sub /${ApiStageName}
+            CustomOriginConfig:
+              HTTPPort: 443
+              OriginProtocolPolicy: https-only
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+        Comment: !Sub ${ProjectName} CloudFront Distribution
+
+  CreateUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${ProjectName}-create-url
+      CodeUri: src/lambda/
+      Handler: create_url.lambda_handler
+      Environment:
+        Variables:
+          DYNAMODB_TABLE: !Ref UrlFactoryTable
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UrlFactoryTable
+      Events:
+        CreateUrl:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApiGateway
+            Path: /create
+            Method: POST
+      Tags:
+        ProjectName: !Ref ProjectName
+        Service: Lambda
+
+  RedirectUrlFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${ProjectName}-redirect-url
+      CodeUri: src/lambda/
+      Handler: redirect_url.lambda_handler
+      Environment:
+        Variables:
+          DYNAMODB_TABLE: !Ref UrlFactoryTable
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref UrlFactoryTable
+      Events:
+        RedirectUrl:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApiGateway
+            Path: /{short_code}
+            Method: GET
+      Tags:
+        ProjectName: !Ref ProjectName
+        Service: Lambda
+
+  StaticWebsiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub ${ProjectName}-static-website
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: false
+        BlockPublicPolicy: false
+        IgnorePublicAcls: false
+        RestrictPublicBuckets: false
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      Tags:
+        - Key: ProjectName
+          Value: !Ref ProjectName
+        - Key: Service
+          Value: S3
+
+  StaticWebsiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StaticWebsiteBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublicReadGetObject
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource:
+              - !Sub arn:aws:s3:::${StaticWebsiteBucket}
+              - !Sub arn:aws:s3:::${StaticWebsiteBucket}/*
+
+  CloudFrontOriginAccessIdentity:
+    Type: AWS::CloudFront::CloudFrontOriginAccessIdentity
+    Condition: UseCloudFront
+    Properties:
+      CloudFrontOriginAccessIdentityConfig:
+        Comment: !Sub OAI for ${ProjectName}
+
+  HttpApiGateway:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref ApiStageName
+      Tags:
+        ProjectName: !Ref ProjectName
+        Service: HttpApi
+
+Outputs:
+  ApiGatewayUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub https://${HttpApiGateway}.execute-api.${AWS::Region}.amazonaws.com/${ApiStageName}
+    Export:
+      Name: !Sub ${ProjectName}-api-url
+
+  StaticWebsiteUrl:
+    Description: Static website URL
+    Value: !GetAtt StaticWebsiteBucket.WebsiteURL
+    Export:
+      Name: !Sub ${ProjectName}-website-url
+
+  CloudFrontUrl:
+    Condition: UseCloudFront
+    Description: CloudFront distribution URL
+    Value: !Sub https://${URLShortnerCDN.DomainName}
+    Export:
+      Name: !Sub ${ProjectName}-cloudfront-url

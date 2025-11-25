@@ -1,0 +1,54 @@
+openapi: 3.1.0
+info:
+  title: URL Shortener API
+  version: 1.0.0
+paths:
+  /create:
+    post:
+      summary: Create a short URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                long_url:
+                  type: string
+                  format: uri
+              required:
+                - long_url
+      responses:
+        '201':
+          description: Short URL created successfully
+        '400':
+          description: Bad request
+        '429':
+          description: Rate limit exceeded
+      x-amazon-apigateway-integration:
+        type: aws_proxy
+        httpMethod: POST
+        uri:
+          Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${CreateUrlFunction.Arn}/invocations
+        payloadFormatVersion: "2.0"
+
+  /{short_code}:
+    get:
+      summary: Redirect to original URL
+      parameters:
+        - name: short_code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '301':
+          description: Redirect to original URL
+        '404':
+          description: Short URL not found
+      x-amazon-apigateway-integration:
+        type: aws_proxy
+        httpMethod: POST
+        uri:
+          Fn::Sub: arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${RedirectUrlFunction.Arn}/invocations
+        payloadFormatVersion: "2.0"
