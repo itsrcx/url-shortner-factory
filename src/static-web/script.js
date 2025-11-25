@@ -27,7 +27,6 @@ class URLFactory {
         const url = this.urlInput.value.trim();
         
         if (!this.validateURL(url)) {
-            this.showError('Please enter a valid URL (must start with http:// or https://)');
             return;
         }
         
@@ -51,7 +50,9 @@ class URLFactory {
             
             await this.delay(2000);
             
-            // Step 3: Output short URL
+            // Step 3: Stop machine and output short URL
+            this.machine.classList.remove('processing');
+            this.machine.querySelector('.status').textContent = 'READY';
             this.shortText.textContent = shortUrl;
             this.shortPackage.style.display = 'block';
             this.shortPackage.classList.add('moveFromMachine');
@@ -63,7 +64,19 @@ class URLFactory {
             this.result.classList.add('show');
             
         } catch (error) {
-            this.showError('Error processing URL. Please try again.');
+            // Show error coming from factory
+            await this.delay(400);
+            this.machine.classList.remove('processing');
+            this.machine.querySelector('.status').textContent = 'ERROR';
+            this.machine.style.background = '#ef4444';
+            
+            await this.delay(300);
+            this.showError(error.message || 'Error processing URL. Please try again.');
+            
+            await this.delay(500);
+            this.machine.style.background = '';
+            this.machine.querySelector('.status').textContent = 'READY';
+            
             console.error(error);
         } finally {
             this.resetFactory();
@@ -80,12 +93,12 @@ class URLFactory {
                 body: JSON.stringify({ long_url: url })
             });
             
+            const data = await response.json();
+            
             if (response.ok) {
-                const data = await response.json();
                 return data.short_url;
             } else {
-                const errorData = await response.json();
-                throw new Error(errorData.error || 'API request failed');
+                throw new Error(data.error || 'API request failed');
             }
         } catch (error) {
             console.error('API Error:', error);
@@ -110,10 +123,44 @@ class URLFactory {
     validateURL(url) {
         if (!url) return false;
         
+        // Check for spaces
+        if (/\s/.test(url)) {
+            this.showError('URL cannot contain spaces');
+            return false;
+        }
+        
         try {
             const urlObj = new URL(url);
-            return urlObj.protocol === 'http:' || urlObj.protocol === 'https:';
+            
+            // Must be http or https
+            if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') {
+                this.showError('URL must start with http:// or https://');
+                return false;
+            }
+            
+            // Must have a hostname
+            if (!urlObj.hostname) {
+                this.showError('Invalid URL format');
+                return false;
+            }
+            
+            // Must have a top-level domain (at least one dot)
+            if (!urlObj.hostname.includes('.')) {
+                this.showError('URL must have a valid domain (e.g., example.com)');
+                return false;
+            }
+            
+            // Check for valid TLD (at least 2 characters after last dot)
+            const parts = urlObj.hostname.split('.');
+            const tld = parts[parts.length - 1];
+            if (tld.length < 2) {
+                this.showError('URL must have a valid top-level domain');
+                return false;
+            }
+            
+            return true;
         } catch {
+            this.showError('Invalid URL format. Please enter a valid URL');
             return false;
         }
     }
@@ -150,25 +197,44 @@ class URLFactory {
         const urlToCopy = this.finalUrl.textContent.trim();
         if (!urlToCopy) return;
         
-        navigator.clipboard.writeText(urlToCopy).then(() => {
-            const originalIcon = this.copyBtn.innerHTML;
-            this.copyBtn.innerHTML = '<i class="fas fa-check"></i>';
-            this.copyBtn.style.background = '#27ae60';
-            
-            setTimeout(() => {
-                this.copyBtn.innerHTML = originalIcon;
-                this.copyBtn.style.background = '';
-            }, 2000);
-        }).catch(err => {
-            console.error('Copy failed:', err);
-            // Fallback for older browsers
-            const textArea = document.createElement('textarea');
-            textArea.value = urlToCopy;
-            document.body.appendChild(textArea);
-            textArea.select();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(urlToCopy).then(() => {
+                this.showCopySuccess();
+            }).catch(() => {
+                this.fallbackCopy(urlToCopy);
+            });
+        } else {
+            this.fallbackCopy(urlToCopy);
+        }
+    }
+    
+    fallbackCopy(text) {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed';
+        textArea.style.opacity = '0';
+        document.body.appendChild(textArea);
+        textArea.select();
+        
+        try {
             document.execCommand('copy');
-            document.body.removeChild(textArea);
-        });
+            this.showCopySuccess();
+        } catch (err) {
+            console.error('Copy failed:', err);
+        }
+        
+        document.body.removeChild(textArea);
+    }
+    
+    showCopySuccess() {
+        const originalIcon = this.copyBtn.innerHTML;
+        this.copyBtn.innerHTML = '<i class="fas fa-check"></i>';
+        this.copyBtn.style.background = '#10b981';
+        
+        setTimeout(() => {
+            this.copyBtn.innerHTML = originalIcon;
+            this.copyBtn.style.background = '';
+        }, 2000);
     }
 }
 

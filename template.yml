@@ -8,14 +8,6 @@ Parameters:
     Default: url-shortner-factory
     Description: Project name for the project
 
-  EnableCloudFront:
-    Type: String
-    Default: 'false'
-    AllowedValues:
-      - 'true'
-      - 'false'
-    Description: Enable CloudFront for custom domain
-
   ApiStageName:
     Type: String
     Default: shortner
@@ -28,11 +20,6 @@ Globals:
     Runtime: python3.13
     Architectures:
       - x86_64
-
-Conditions:
-  UseCloudFront: !Equals
-    - !Ref EnableCloudFront
-    - 'true'
 
 Resources:
   UrlFactoryTable:
@@ -48,92 +35,6 @@ Resources:
       Tags:
         ProjectName: !Ref ProjectName
         Service: DynamoDB
-
-  URLShortnerCDN:
-    Type: AWS::CloudFront::Distribution
-    Condition: UseCloudFront
-    Properties:
-      Tags:
-        - Key: ProjectName
-          Value: !Ref ProjectName
-        - Key: Service
-          Value: CloudFront
-      DistributionConfig:
-        Enabled: true
-        DefaultCacheBehavior:
-          TargetOriginId: static-origin
-          ViewerProtocolPolicy: redirect-to-https
-          AllowedMethods:
-            - GET
-            - HEAD
-            - OPTIONS
-          CachedMethods:
-            - GET
-            - HEAD
-            - OPTIONS
-          Compress: true
-          DefaultTTL: 86400
-          MaxTTL: 31536000
-          MinTTL: 0
-          ForwardedValues:
-            QueryString: false
-            Cookies:
-              Forward: none
-        CacheBehaviors:
-          - PathPattern: /create
-            TargetOriginId: api-origin
-            ViewerProtocolPolicy: redirect-to-https
-            AllowedMethods:
-              - GET
-              - HEAD
-              - OPTIONS
-              - PUT
-              - POST
-              - PATCH
-              - DELETE
-            CachedMethods:
-              - GET
-              - HEAD
-            DefaultTTL: 0
-            MaxTTL: 0
-            MinTTL: 0
-            ForwardedValues:
-              QueryString: true
-              Headers:
-                - '*'
-              Cookies:
-                Forward: all
-          - PathPattern: /*
-            TargetOriginId: api-origin
-            ViewerProtocolPolicy: redirect-to-https
-            AllowedMethods:
-              - GET
-              - HEAD
-              - OPTIONS
-            CachedMethods:
-              - GET
-              - HEAD
-            DefaultTTL: 300
-            MaxTTL: 3600
-            MinTTL: 0
-            ForwardedValues:
-              QueryString: false
-              Cookies:
-                Forward: none
-        Origins:
-          - Id: static-origin
-            DomainName: !GetAtt StaticWebsiteBucket.RegionalDomainName
-            S3OriginConfig:
-              OriginAccessIdentity: !Sub origin-access-identity/cloudfront/${CloudFrontOriginAccessIdentity}
-          - Id: api-origin
-            DomainName: !Sub ${HttpApiGateway}.execute-api.${AWS::Region}.amazonaws.com
-            OriginPath: !Sub /${ApiStageName}
-            CustomOriginConfig:
-              HTTPPort: 443
-              OriginProtocolPolicy: https-only
-        ViewerCertificate:
-          CloudFrontDefaultCertificate: true
-        Comment: !Sub ${ProjectName} CloudFront Distribution
 
   CreateUrlFunction:
     Type: AWS::Serverless::Function
@@ -168,7 +69,7 @@ Resources:
         Variables:
           DYNAMODB_TABLE: !Ref UrlFactoryTable
       Policies:
-        - DynamoDBReadPolicy:
+        - DynamoDBCrudPolicy:
             TableName: !Ref UrlFactoryTable
       Events:
         RedirectUrl:
@@ -214,17 +115,20 @@ Resources:
               - !Sub arn:aws:s3:::${StaticWebsiteBucket}
               - !Sub arn:aws:s3:::${StaticWebsiteBucket}/*
 
-  CloudFrontOriginAccessIdentity:
-    Type: AWS::CloudFront::CloudFrontOriginAccessIdentity
-    Condition: UseCloudFront
-    Properties:
-      CloudFrontOriginAccessIdentityConfig:
-        Comment: !Sub OAI for ${ProjectName}
-
   HttpApiGateway:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: !Ref ApiStageName
+      CorsConfiguration:
+        AllowOrigins:
+          - '*'
+        AllowHeaders:
+          - '*'
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        MaxAge: 300
       Tags:
         ProjectName: !Ref ProjectName
         Service: HttpApi
@@ -241,10 +145,3 @@ Outputs:
     Value: !GetAtt StaticWebsiteBucket.WebsiteURL
     Export:
       Name: !Sub ${ProjectName}-website-url
-
-  CloudFrontUrl:
-    Condition: UseCloudFront
-    Description: CloudFront distribution URL
-    Value: !Sub https://${URLShortnerCDN.DomainName}
-    Export:
-      Name: !Sub ${ProjectName}-cloudfront-url

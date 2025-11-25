@@ -19,6 +19,10 @@ def lambda_handler(event, context):
         if not short_code:
             return {
                 'statusCode': 400,
+                'headers': {
+                    'Content-Type': 'application/json',
+                    'Access-Control-Allow-Origin': '*'
+                },
                 'body': json.dumps({'error': 'short_code path parameter is missing'})
             }
 
@@ -30,6 +34,10 @@ def lambda_handler(event, context):
         if not item:
             return {
                 'statusCode': 404,
+                'headers': {
+                    'Content-Type': 'application/json',
+                    'Access-Control-Allow-Origin': '*'
+                },
                 'body': json.dumps({'error': 'Short URL not found'})
             }
 
@@ -49,7 +57,8 @@ def lambda_handler(event, context):
         return {
             'statusCode': 301,
             'headers': {
-                'Location': long_url
+                'Location': long_url,
+                'Access-Control-Allow-Origin': '*'
             },
             'body': ''
         }
@@ -58,5 +67,9 @@ def lambda_handler(event, context):
         print(f"An unexpected error occurred: {e}")
         return {
             'statusCode': 500,
+            'headers': {
+                'Content-Type': 'application/json',
+                'Access-Control-Allow-Origin': '*'
+            },
             'body': json.dumps({'error': 'Internal Server Error'})
         }

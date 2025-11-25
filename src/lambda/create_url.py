@@ -6,6 +6,8 @@ import time
 from datetime import datetime, timezone
 import boto3
 from botocore.exceptions import ClientError
+import urllib.request
+import urllib.error
 
 # Initialize DynamoDB client
 dynamodb = boto3.resource('dynamodb')
@@ -16,6 +18,29 @@ def generate_short_code(length=7):
     """Generate a random alphanumeric string of a given length."""
     chars = string.ascii_letters + string.digits
     return ''.join(random.choice(chars) for _ in range(length))
+
+def validate_url_accessible(url):
+    """Check if URL is accessible and returns a successful response."""
+    try:
+        req = urllib.request.Request(url, method='HEAD')
+        req.add_header('User-Agent', 'Mozilla/5.0')
+        with urllib.request.urlopen(req, timeout=5) as response:
+            # Accept any 2xx or 3xx status code as valid
+            return 200 <= response.status < 400
+    except urllib.error.HTTPError as e:
+        # Some sites return 405 for HEAD, try GET
+        if e.code == 405:
+            try:
+                req = urllib.request.Request(url, method='GET')
+                req.add_header('User-Agent', 'Mozilla/5.0')
+                with urllib.request.urlopen(req, timeout=5) as response:
+                    return 200 <= response.status < 400
+            except:
+                return False
+        # Accept 3xx redirects as valid
+        return 300 <= e.code < 400
+    except (urllib.error.URLError, Exception):
+        return False
 
 def get_current_usage(ip_address):
     """Get current daily usage count for an IP."""
@@ -38,6 +63,10 @@ def get_rate_limit_headers(ip_address):
     """Get rate limit headers for response."""
     current_usage = get_current_usage(ip_address)
     return {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': '*',
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
         'X-RateLimit-Limit': '10',
         'X-RateLimit-Remaining': str(max(0, 10 - current_usage)),
         'X-RateLimit-Used': str(current_usage)
@@ -67,8 +96,8 @@ def lambda_handler(event, context):
     Expects a JSON body with a 'long_url' key.
     """
     try:
-        # Get client IP address
-        ip_address = event.get('requestContext', {}).get('identity', {}).get('sourceIp', 'unknown')
+        # Get client IP address (HTTP API v2 format)
+        ip_address = event.get('requestContext', {}).get('http', {}).get('sourceIp', 'unknown')
         
         # Check rate limit
         if check_rate_limit(ip_address):
@@ -86,6 +115,14 @@ def lambda_handler(event, context):
                 'statusCode': 400,
                 'headers': get_rate_limit_headers(ip_address),
                 'body': json.dumps({'error': 'long_url is required'})
+            }
+        
+        # Validate URL is accessible
+        if not validate_url_accessible(long_url):
+            return {
+                'statusCode': 400,
+                'headers': get_rate_limit_headers(ip_address),
+                'body': json.dumps({'error': 'URL is not reachable, so it cannot be processed in the factory'})
             }
 
         # Retry logic for collision handling
@@ -109,10 +146,13 @@ def lambda_handler(event, context):
                 increment_rate_limit(ip_address)
                 
                 # Construct the full short URL to return to the user
-                # Note: The domain part needs to be configured based on your API Gateway deployment
-                api_domain = event.get('headers', {}).get('Host', '')
+                api_domain = event.get('requestContext', {}).get('domainName', '')
                 stage = event.get('requestContext', {}).get('stage', '')
-                full_short_url = f"https://{api_domain}/{stage}/{short_code}"
+                
+                if stage:
+                    full_short_url = f"https://{api_domain}/{stage}/{short_code}"
+                else:
+                    full_short_url = f"https://{api_domain}/{short_code}"
 
                 return {
                     'statusCode': 201,
