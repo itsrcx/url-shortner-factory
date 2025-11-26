@@ -87,9 +87,9 @@ Resources:
     Properties:
       BucketName: !Sub ${ProjectName}-static-website
       PublicAccessBlockConfiguration:
-        BlockPublicAcls: false
+        BlockPublicAcls: true
         BlockPublicPolicy: false
-        IgnorePublicAcls: false
+        IgnorePublicAcls: true
         RestrictPublicBuckets: false
       WebsiteConfiguration:
         IndexDocument: index.html
@@ -99,21 +99,6 @@ Resources:
           Value: !Ref ProjectName
         - Key: Service
           Value: S3
-
-  StaticWebsiteBucketPolicy:
-    Type: AWS::S3::BucketPolicy
-    Properties:
-      Bucket: !Ref StaticWebsiteBucket
-      PolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Sid: PublicReadGetObject
-            Effect: Allow
-            Principal: "*"
-            Action: s3:GetObject
-            Resource:
-              - !Sub arn:aws:s3:::${StaticWebsiteBucket}
-              - !Sub arn:aws:s3:::${StaticWebsiteBucket}/*
 
   HttpApiGateway:
     Type: AWS::Serverless::HttpApi

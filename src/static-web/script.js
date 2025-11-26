@@ -10,6 +10,9 @@ class URLFactory {
         this.shortText = document.getElementById('shortText');
         this.finalUrl = document.getElementById('finalUrl');
         this.copyBtn = document.getElementById('copyBtn');
+        this.infoBtn = document.getElementById('infoBtn');
+        this.infoModal = document.getElementById('infoModal');
+        this.closeBtn = document.getElementById('closeBtn');
         
         this.init();
     }
@@ -21,6 +24,18 @@ class URLFactory {
         });
         this.copyBtn.addEventListener('click', () => this.copyToClipboard());
         this.urlInput.addEventListener('input', () => this.clearError());
+        
+        // Info popup on hover
+        this.infoBtn.addEventListener('mouseenter', () => this.infoModal.classList.add('show'));
+        this.infoBtn.addEventListener('mouseleave', () => {
+            setTimeout(() => {
+                if (!this.infoModal.matches(':hover')) {
+                    this.infoModal.classList.remove('show');
+                }
+            }, 100);
+        });
+        this.infoModal.addEventListener('mouseleave', () => this.infoModal.classList.remove('show'));
+        this.closeBtn.addEventListener('click', () => this.infoModal.classList.remove('show'));
     }
     
     async processURL() {
@@ -37,7 +52,7 @@ class URLFactory {
         this.urlText.textContent = this.truncateURL(url);
         this.urlPackage.classList.add('moveToMachine');
         
-        await this.delay(1500);
+        await this.delay(800);
         
         // Step 2: Machine processing
         this.machine.classList.add('processing');
@@ -48,7 +63,7 @@ class URLFactory {
         try {
             const shortUrl = await this.callAPI(url);
             
-            await this.delay(2000);
+            await this.delay(1300);
             
             // Step 3: Stop machine and output short URL
             this.machine.classList.remove('processing');
@@ -57,7 +72,7 @@ class URLFactory {
             this.shortPackage.style.display = 'block';
             this.shortPackage.classList.add('moveFromMachine');
             
-            await this.delay(1500);
+            await this.delay(800);
             
             // Step 4: Show final result
             this.finalUrl.textContent = shortUrl;
@@ -93,7 +108,14 @@ class URLFactory {
                 body: JSON.stringify({ long_url: url })
             });
             
-            const data = await response.json();
+            const text = await response.text();
+            let data;
+            
+            try {
+                data = JSON.parse(text);
+            } catch (e) {
+                throw new Error('Invalid response from server');
+            }
             
             if (response.ok) {
                 return data.short_url;

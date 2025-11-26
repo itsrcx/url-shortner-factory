@@ -34,7 +34,7 @@ Choose `N` when asked about CloudFront (unless you need CDN).
 - **API Gateway**: HTTP API endpoints
 - **DynamoDB Table**: URL storage with rate limiting
 - **S3 Bucket**: Static website hosting
-- **CloudFront** (optional): CDN distribution
+- **CloudFront** (optional): CDN distribution and https with OAC
 
 ## 🧪 Testing
 
@@ -69,11 +69,12 @@ This removes:
 ```
 url-shortner/
 ├── src/
-│   ├── lambda/          # Python Lambda functions
-│   └── static-web/      # Frontend (HTML/CSS/JS)
-├── template.yml         # SAM template
-├── deploy.sh           # Deployment script
-├── cleanup.sh          # Cleanup script
+│   ├── lambda/             # Python Lambda functions
+│   └── static-web/         # Frontend (HTML/CSS/JS)
+├── template.yml            # SAM template
+├── cloudfront-template.yml # Coludfront deployment with OAC
+├── deploy.sh               # Deployment script
+├── cleanup.sh              # Cleanup script
 └── README.md
 ```
 
@@ -99,6 +100,19 @@ Edit `deploy.sh` and `cleanup.sh` to change:
 - **API Gateway**: Pay per request
 - **S3**: Minimal storage costs
 
-## 📝 License
+## 🤝 Contributing
 
-Made with ❤️ in 2025
+We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
+
+### Quick Start for Contributors
+1. Fork the repository
+2. Create a feature branch
+3. Make your changes
+4. Test locally with `./deploy.sh`
+5. Submit a Pull Request
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## 📝 Made with ❤️ in 2025

@@ -9,6 +9,22 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <button class="info-icon" id="infoBtn" aria-label="Information">
+        <i class="fas fa-cog"></i>
+    </button>
+
+    <!-- Info Popup -->
+    <div class="info-popup" id="infoModal">
+        <button class="close-btn" id="closeBtn">&times;</button>
+        <h3><i class="fas fa-link"></i> About</h3>
+        <ul class="info-list">
+            <li><i class="fas fa-check-circle"></i> Transform long URLs into short links</li>
+            <li><i class="fas fa-shield-alt"></i> Secure and reliable processing</li>
+            <li><i class="fas fa-clock"></i> 10 URLs per user per day</li>
+            <li><i class="fas fa-sync-alt"></i> Limit resets after 24 hours</li>
+        </ul>
+    </div>
+
     <div class="factory-container">
         <h1><i class="fas fa-industry"></i> URL Factory</h1>
         
@@ -52,7 +68,7 @@
     </div>
     
     <footer class="copyright">
-        <p>Made with <i class="fas fa-heart"></i> in 2025</p>
+        <p>URL Shortener Service • Made with <i class="fas fa-heart"></i> in 2025</p>
     </footer>
     
     <script src="script.js"></script>
